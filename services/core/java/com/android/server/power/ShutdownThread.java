@@ -739,7 +739,8 @@ public final class ShutdownThread extends Thread {
             PowerManagerService.lowLevelReboot(reason);
             Log.e(TAG, "Reboot failed, will attempt shutdown instead");
             reason = null;
-        } else if (context != null) {
+        } else if (context != null && !SystemProperties.getBoolean(
+                "ro.config.shutdown_vibration_in_kernel", false)) {
             // vibrate before shutting down
             try {
                 sInstance.playShutdownVibration(context);
