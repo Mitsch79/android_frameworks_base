@@ -472,6 +472,9 @@ public final class PowerManagerService extends SystemService
     // The current plug type, such as BatteryManager.BATTERY_PLUGGED_WIRELESS.
     private int mPlugType;
 
+    // Last confirmed plug type for charging sounds and vibration.
+    private int mChargingFeedbackPlugType;
+
     // The current battery level percentage.
     private int mBatteryLevel;
 
@@ -2689,6 +2692,12 @@ public final class PowerManagerService extends SystemService
             final int oldPlugType = mPlugType;
             mIsPowered = mBatteryManagerInternal.isPowered(BatteryManager.BATTERY_PLUGGED_ANY);
             mPlugType = mBatteryManagerInternal.getPlugType();
+            final int oldChargingFeedbackPlugType = mChargingFeedbackPlugType;
+            // An unknown battery status can report powered without a plug type.
+            // Wait for a consistent reading before recording a charging feedback edge.
+            if (mIsPowered == (mPlugType != 0)) {
+                mChargingFeedbackPlugType = mPlugType;
+            }
             final int oldBatteryLevel = mBatteryLevel;
             mBatteryLevel = mBatteryManagerInternal.getBatteryLevel();
             mBatteryLevelLow = mBatteryManagerInternal.getBatteryLevelLow();
@@ -2737,15 +2746,17 @@ public final class PowerManagerService extends SystemService
                 // only play charging sounds if boot is completed so charging sounds don't play
                 // with potential notification sounds
                 if (mBootCompleted) {
-                    if (mIsPowered && !BatteryManager.isPlugWired(oldPlugType)
-                            && BatteryManager.isPlugWired(mPlugType)) {
+                    if (!BatteryManager.isPlugWired(oldChargingFeedbackPlugType)
+                            && BatteryManager.isPlugWired(mChargingFeedbackPlugType)) {
                         mNotifier.onWiredChargingStarted(mUserId);
-                    } else if (wasPowered && !mIsPowered) {
-                        if (oldPlugType == BatteryManager.BATTERY_PLUGGED_WIRELESS) {
-                            mNotifier.onWirelessChargingInterrupted(mUserId);
-                        } else {
-                            mNotifier.onWiredChargingDisconnected(mUserId);
-                        }
+                    } else if (oldChargingFeedbackPlugType != 0
+                            && oldChargingFeedbackPlugType
+                                    != BatteryManager.BATTERY_PLUGGED_WIRELESS
+                            && mChargingFeedbackPlugType == 0) {
+                        mNotifier.onWiredChargingDisconnected(mUserId);
+                    } else if (wasPowered && !mIsPowered
+                            && oldPlugType == BatteryManager.BATTERY_PLUGGED_WIRELESS) {
+                        mNotifier.onWirelessChargingInterrupted(mUserId);
                     } else if (dockedOnWirelessCharger) {
                         mNotifier.onWirelessChargingStarted(mBatteryLevel, mUserId);
                     }
